@@ -50,6 +50,7 @@ type Server struct {
 	channelBalancer               *SmoothWeightedRR          // 渠道负载均衡器（平滑加权轮询）
 	urlSelector                   *URLSelector               // URL选择器（多URL场景的延迟追踪与冷却）
 	protocolRegistry              *protocol.Registry
+	protocolSupportCache          *ProtocolSupportCache
 	client                        *http.Client          // HTTP客户端（全局默认）
 	proxyTransports               sync.Map              // proxyURL → *http.Transport（渠道级代理缓存）
 	skipTLSVerify                 bool                  // 透传给渠道级 Transport
@@ -187,6 +188,7 @@ func NewServer(store storage.Store) *Server {
 	reg := protocol.NewRegistry()
 	protocolaxonhub.Register(reg)
 	s.protocolRegistry = reg
+	s.protocolSupportCache = NewProtocolSupportCache()
 
 	// 初始化高性能缓存层（60秒TTL，避免数据库性能杀手查询）
 	s.channelCache = storage.NewChannelCache(store, 60*time.Second)
@@ -718,6 +720,9 @@ func (s *Server) invalidateChannelRelatedCache(channelID int64) {
 	// 因为渠道列表本身未变更，只是冷却状态变更
 	s.InvalidateAPIKeysCache(channelID)
 	s.invalidateCooldownCache()
+	if s.protocolSupportCache != nil {
+		s.protocolSupportCache.ClearChannel(channelID)
+	}
 }
 
 // GetWriteTimeout 返回建议的 HTTP WriteTimeout
