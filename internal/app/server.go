@@ -19,7 +19,7 @@ import (
 	"ccLoad/internal/cooldown"
 	"ccLoad/internal/model"
 	"ccLoad/internal/protocol"
-	protocolbuiltin "ccLoad/internal/protocol/builtin"
+	protocolaxonhub "ccLoad/internal/protocol/axonhub"
 	"ccLoad/internal/storage"
 	"ccLoad/internal/util"
 
@@ -185,7 +185,7 @@ func NewServer(store storage.Store) *Server {
 	}
 
 	reg := protocol.NewRegistry()
-	protocolbuiltin.Register(reg)
+	protocolaxonhub.Register(reg)
 	s.protocolRegistry = reg
 
 	// 初始化高性能缓存层（60秒TTL，避免数据库性能杀手查询）
