@@ -44,3 +44,10 @@ vendor/
 
 # Makefile（容器内不需要）
 Makefile
+# local runtime and caches
+data/
+.gocache/
+.gomodcache/
+.env
+*.db
+*.db-*

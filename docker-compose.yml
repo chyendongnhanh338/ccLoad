@@ -15,7 +15,7 @@ services:
       - default
       - caddy-proxy
     volumes:
-      - ./data:/app/data
+      - /root/docker/ccLoad/data:/app/data
     labels:
       traefik.enable: "true"
       traefik.docker.network: caddy-proxy
