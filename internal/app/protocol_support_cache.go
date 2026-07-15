@@ -103,6 +103,16 @@ func (c *ProtocolSupportCache) ClearChannel(channelID int64) {
 	c.mu.Unlock()
 }
 
+// ClearAll drops every negative-support observation.
+func (c *ProtocolSupportCache) ClearAll() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	c.data = make(map[ProtocolSupportCacheKey]protocolSupportEntry)
+	c.mu.Unlock()
+}
+
 // IsAutoProtocolUnsupported reports high-confidence protocol/endpoint unsupported failures.
 func IsAutoProtocolUnsupported(status int, body []byte) (bool, string) {
 	if status != 404 {

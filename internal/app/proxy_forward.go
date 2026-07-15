@@ -1462,98 +1462,208 @@ func (s *Server) forwardAttempt(
 	reqCtx.attemptStartTime = time.Now()
 	reqCtx.baseURL = baseURL
 
-	// 转发请求（传递实际的API Key字符串和观测回调）
-	// [FIX] 2026-01: 使用传入的 requestPath（可能已替换模型名）而非 reqCtx.requestPath
-	upstreamProtocol := protocol.Protocol(cfg.ResolveUpstreamProtocol(string(reqCtx.clientProtocol)))
-	bodyToSend = prepareCodexResponsesBodyForUpstream(cfg, upstreamProtocol, requestPath, bodyToSend)
-	plan, err := protocol.BuildTransformPlan(
-		reqCtx.clientProtocol,
-		upstreamProtocol,
-		reqCtx.requestPath,
-		requestPath,
-		reqCtx.body,
-		bodyToSend,
-		reqCtx.originalModel,
-		actualModel,
-		reqCtx.isStreaming,
+	originalBodyToSend := append([]byte(nil), bodyToSend...)
+	clientProto := reqCtx.clientProtocol
+	mode := cfg.GetProtocolTransformMode()
+	cacheKey := ProtocolSupportCacheKey{
+		ChannelID:      cfg.ID,
+		BaseURL:        baseURL,
+		ClientProtocol: string(clientProto),
+		ActualModel:    actualModel,
+	}
+
+	type autoAttempt struct {
+		phase       string
+		upProto     protocol.Protocol
+		negCacheHit bool
+	}
+
+	var attempts []autoAttempt
+	nativeProto := protocol.Protocol(cfg.GetChannelType())
+	if mode == model.ProtocolTransformModeAuto &&
+		string(clientProto) != string(nativeProto) &&
+		cfg.SupportsProtocol(string(clientProto)) {
+		if s.protocolSupportCache != nil && s.protocolSupportCache.IsUnsupported(cacheKey, time.Now()) {
+			attempts = []autoAttempt{{phase: "local", upProto: nativeProto, negCacheHit: true}}
+		} else {
+			attempts = []autoAttempt{{phase: "upstream", upProto: clientProto}}
+		}
+	} else {
+		up := protocol.Protocol(cfg.ResolveUpstreamProtocol(string(clientProto)))
+		phase := "local"
+		if up == clientProto {
+			phase = "upstream"
+		}
+		// non-auto: no auto markers
+		if mode != model.ProtocolTransformModeAuto {
+			phase = ""
+		}
+		attempts = []autoAttempt{{phase: phase, upProto: up}}
+	}
+
+	var (
+		lastResult *proxyResult
+		lastAction cooldown.Action
 	)
-	if err != nil {
+
+	for i := 0; i < len(attempts); i++ {
+		at := attempts[i]
+		reqCtx.autoPhase = at.phase
+		reqCtx.autoNegCacheHit = at.negCacheHit
+		reqCtx.attemptStartTime = time.Now()
+
+		body := append([]byte(nil), originalBodyToSend...)
+		body = prepareCodexResponsesBodyForUpstream(cfg, at.upProto, requestPath, body)
+		plan, err := protocol.BuildTransformPlan(
+			clientProto,
+			at.upProto,
+			reqCtx.requestPath,
+			requestPath,
+			reqCtx.body,
+			body,
+			reqCtx.originalModel,
+			actualModel,
+			reqCtx.isStreaming,
+		)
+		if err != nil {
+			channelID := cfg.ID
+			// Log local transform construction failure with auto marker when relevant.
+			if at.phase != "" {
+				fake := &fwResult{Status: http.StatusInternalServerError, Body: []byte(err.Error())}
+				s.logProxyResult(reqCtx, cfg, actualModel, selectedKey, http.StatusInternalServerError,
+					time.Since(reqCtx.channelStartTime).Seconds(), fake, err.Error())
+			}
+			return &proxyResult{
+				status:     http.StatusInternalServerError,
+				body:       []byte(err.Error()),
+				channelID:  &channelID,
+				succeeded:  false,
+				nextAction: cooldown.ActionRetryChannel,
+			}, cooldown.ActionRetryChannel, nil
+		}
+
+		res, duration, err := s.forwardOnceAsync(ctx, cfg, selectedKey, reqCtx.requestMethod,
+			plan, reqCtx.header, reqCtx.rawQuery, baseURL, w, reqCtx.observer)
+
+		// 传递 debug 数据到 proxyRequestContext（用于日志记录）
+		if res != nil && res.DebugData != nil {
+			reqCtx.debugData = res.DebugData
+		}
+
+		forceReturnClient := false
+		retryStrategies := make([]string, 0, 2)
+		for {
+			retryBody, retryStrategy, ok := codexRetryBodyFor400(at.upProto, cfg, plan, res)
+			if !ok || hasRetryStrategy(retryStrategies, retryStrategy) {
+				break
+			}
+			retryStrategies = append(retryStrategies, retryStrategy)
+			retryPlan := plan
+			retryPlan.TranslatedBody = retryBody
+			res, duration, err = s.forwardOnceAsync(ctx, cfg, selectedKey, reqCtx.requestMethod,
+				retryPlan, reqCtx.header, reqCtx.rawQuery, baseURL, w, reqCtx.observer)
+			if res != nil && res.DebugData != nil {
+				reqCtx.debugData = res.DebugData
+			}
+			if err == nil && res != nil && res.Status >= 200 && res.Status < 300 {
+				res.RetryStrategy = strings.Join(retryStrategies, ",")
+				break
+			}
+			forceReturnClient = true
+			plan = retryPlan
+			if err != nil || res == nil {
+				break
+			}
+		}
+
+		// 处理网络错误或异常响应（如空响应）
+		if err != nil {
+			if errors.Is(err, ErrChannelRPMExceeded) || errors.Is(err, ErrChannelConcurrencyExceeded) {
+				return nil, cooldown.ActionRetryChannel, err
+			}
+			result, action := s.handleNetworkError(
+				ctx, cfg, keyIndex, actualModel, selectedKey, reqCtx.tokenID, reqCtx.clientIP,
+				duration, err, res, reqCtx, deferChannelCooldown,
+			)
+			return result, action, nil
+		}
+
+		// 处理成功响应
+		if res.Status >= 200 && res.Status < 300 {
+			if mode == model.ProtocolTransformModeAuto && at.phase == "upstream" && s.protocolSupportCache != nil {
+				s.protocolSupportCache.Clear(cacheKey)
+			}
+			if result, action, handled := s.handleSuccessfulForwardAnomaly(
+				ctx, cfg, keyIndex, actualModel, selectedKey, res, duration, reqCtx, deferChannelCooldown,
+			); handled {
+				return result, action, nil
+			}
+
+			result, action := s.handleProxySuccess(ctx, cfg, keyIndex, actualModel, selectedKey, res, duration, reqCtx)
+			return result, action, nil
+		}
+
+		// Auto protocol-miss: log without cooldown and try local once.
+		unsupported, reason := IsAutoProtocolUnsupported(res.Status, res.Body)
+		canFallback := mode == model.ProtocolTransformModeAuto &&
+			at.phase == "upstream" &&
+			unsupported &&
+			!res.ResponseCommitted &&
+			string(clientProto) != string(nativeProto)
+
+		if canFallback {
+			msg := WithAutoLogPrefix("upstream", false, fmt.Sprintf("protocol unsupported (%s); fallback to local", reason))
+			// Clear phase temporarily so logProxyResult does not double-prefix.
+			reqCtx.autoPhase = ""
+			reqCtx.autoNegCacheHit = false
+			s.logProxyResult(reqCtx, cfg, actualModel, selectedKey, res.Status,
+				time.Since(reqCtx.channelStartTime).Seconds(), res, msg)
+			if s.protocolSupportCache != nil {
+				s.protocolSupportCache.MarkUnsupported(cacheKey, res.Status, reason, time.Now())
+			}
+			// Ensure local attempt is queued exactly once.
+			hasLocal := false
+			for _, existing := range attempts {
+				if existing.phase == "local" {
+					hasLocal = true
+					break
+				}
+			}
+			if !hasLocal {
+				attempts = append(attempts, autoAttempt{phase: "local", upProto: nativeProto})
+			}
+			lastResult = &proxyResult{
+				status:    res.Status,
+				header:    res.Header,
+				body:      res.Body,
+				channelID: &cfg.ID,
+				duration:  duration,
+				succeeded: false,
+			}
+			lastAction = cooldown.ActionRetryChannel
+			continue
+		}
+
+		// 处理错误响应（含冷却）
+		result, action := s.handleProxyErrorResponse(
+			ctx, cfg, keyIndex, actualModel, selectedKey, res, duration, reqCtx, deferChannelCooldown, forceReturnClient,
+		)
+		return result, action, nil
+	}
+
+	if lastResult == nil {
 		channelID := cfg.ID
 		return &proxyResult{
 			status:     http.StatusInternalServerError,
-			body:       []byte(err.Error()),
+			body:       []byte("auto protocol attempt produced no result"),
 			channelID:  &channelID,
 			succeeded:  false,
 			nextAction: cooldown.ActionRetryChannel,
 		}, cooldown.ActionRetryChannel, nil
 	}
-
-	res, duration, err := s.forwardOnceAsync(ctx, cfg, selectedKey, reqCtx.requestMethod,
-		plan, reqCtx.header, reqCtx.rawQuery, baseURL, w, reqCtx.observer)
-
-	// 传递 debug 数据到 proxyRequestContext（用于日志记录）
-	if res != nil && res.DebugData != nil {
-		reqCtx.debugData = res.DebugData
-	}
-
-	forceReturnClient := false
-	retryStrategies := make([]string, 0, 2)
-	for {
-		retryBody, retryStrategy, ok := codexRetryBodyFor400(upstreamProtocol, cfg, plan, res)
-		if !ok || hasRetryStrategy(retryStrategies, retryStrategy) {
-			break
-		}
-		retryStrategies = append(retryStrategies, retryStrategy)
-		retryPlan := plan
-		retryPlan.TranslatedBody = retryBody
-		res, duration, err = s.forwardOnceAsync(ctx, cfg, selectedKey, reqCtx.requestMethod,
-			retryPlan, reqCtx.header, reqCtx.rawQuery, baseURL, w, reqCtx.observer)
-		if res != nil && res.DebugData != nil {
-			reqCtx.debugData = res.DebugData
-		}
-		if err == nil && res != nil && res.Status >= 200 && res.Status < 300 {
-			res.RetryStrategy = strings.Join(retryStrategies, ",")
-			break
-		}
-		forceReturnClient = true
-		plan = retryPlan
-		if err != nil || res == nil {
-			break
-		}
-	}
-
-	// 处理网络错误或异常响应（如空响应）
-	// [INFO] 修复：handleResponse可能返回err即使StatusCode=200（例如Content-Length=0）
-	// [FIX] 2025-12: 传递 res 和 reqCtx，用于保留 499 场景下已消耗的 token 统计
-	if err != nil {
-		if errors.Is(err, ErrChannelRPMExceeded) || errors.Is(err, ErrChannelConcurrencyExceeded) {
-			return nil, cooldown.ActionRetryChannel, err
-		}
-		result, action := s.handleNetworkError(
-			ctx, cfg, keyIndex, actualModel, selectedKey, reqCtx.tokenID, reqCtx.clientIP,
-			duration, err, res, reqCtx, deferChannelCooldown,
-		)
-		return result, action, nil
-	}
-
-	// 处理成功响应（仅当err==nil且状态码2xx时）
-	if res.Status >= 200 && res.Status < 300 {
-		if result, action, handled := s.handleSuccessfulForwardAnomaly(
-			ctx, cfg, keyIndex, actualModel, selectedKey, res, duration, reqCtx, deferChannelCooldown,
-		); handled {
-			return result, action, nil
-		}
-
-		result, action := s.handleProxySuccess(ctx, cfg, keyIndex, actualModel, selectedKey, res, duration, reqCtx)
-		return result, action, nil
-	}
-
-	// 处理错误响应
-	result, action := s.handleProxyErrorResponse(
-		ctx, cfg, keyIndex, actualModel, selectedKey, res, duration, reqCtx, deferChannelCooldown, forceReturnClient,
-	)
-	return result, action, nil
+	return lastResult, lastAction, nil
 }
+
 
 func shouldRetryCodexInvalidEncryptedContent(upstreamProtocol protocol.Protocol, plan protocol.TransformPlan, res *fwResult) bool {
 	return upstreamProtocol == protocol.Codex &&

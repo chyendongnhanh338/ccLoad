@@ -80,3 +80,27 @@ func TestAutoLogPrefix(t *testing.T) {
 		t.Fatal("missing neg cache marker")
 	}
 }
+
+func TestProtocolSupportCache_ClearAll(t *testing.T) {
+	t.Parallel()
+	c := NewProtocolSupportCache()
+	now := time.Now()
+	c.MarkUnsupported(ProtocolSupportCacheKey{ChannelID: 1, BaseURL: "https://a", ClientProtocol: "codex", ActualModel: "m"}, 404, "x", now)
+	c.MarkUnsupported(ProtocolSupportCacheKey{ChannelID: 2, BaseURL: "https://b", ClientProtocol: "anthropic", ActualModel: "n"}, 404, "y", now)
+	c.ClearAll()
+	if c.IsUnsupported(ProtocolSupportCacheKey{ChannelID: 1, BaseURL: "https://a", ClientProtocol: "codex", ActualModel: "m"}, now) {
+		t.Fatal("expected clear all")
+	}
+}
+
+func TestInvalidateChannelListCache_ClearsProtocolSupport(t *testing.T) {
+	t.Parallel()
+	s := &Server{protocolSupportCache: NewProtocolSupportCache()}
+	key := ProtocolSupportCacheKey{ChannelID: 3, BaseURL: "https://c", ClientProtocol: "codex", ActualModel: "m"}
+	now := time.Now()
+	s.protocolSupportCache.MarkUnsupported(key, 404, "invalid url", now)
+	s.InvalidateChannelListCache()
+	if s.protocolSupportCache.IsUnsupported(key, now) {
+		t.Fatal("channel list invalidation should clear protocol support cache")
+	}
+}

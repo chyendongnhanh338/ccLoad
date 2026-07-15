@@ -103,6 +103,22 @@ func (s *Server) logProxyResult(
 	res *fwResult,
 	errMsg string,
 ) {
+	if reqCtx != nil && reqCtx.autoPhase != "" {
+		// Prefer prefixing explicit err messages; for empty success/error messages,
+		// also stamp a marker so dual auto logs remain greppable.
+		if errMsg != "" {
+			errMsg = WithAutoLogPrefix(reqCtx.autoPhase, reqCtx.autoNegCacheHit, errMsg)
+		} else if statusCode >= 200 && statusCode < 300 {
+			errMsg = WithAutoLogPrefix(reqCtx.autoPhase, reqCtx.autoNegCacheHit, "ok")
+		} else {
+			// Leave body formatting to buildLogEntry by stuffing prefix into StreamDiagMsg.
+			if res != nil {
+				res.StreamDiagMsg = WithAutoLogPrefix(reqCtx.autoPhase, reqCtx.autoNegCacheHit, res.StreamDiagMsg)
+			} else {
+				errMsg = WithAutoLogPrefix(reqCtx.autoPhase, reqCtx.autoNegCacheHit, "")
+			}
+		}
+	}
 	s.AddLogAsync(buildLogEntry(logEntryParams{
 		RequestModel:   reqCtx.originalModel,
 		ActualModel:    actualModel,

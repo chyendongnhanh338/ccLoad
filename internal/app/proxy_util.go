@@ -153,6 +153,8 @@ type proxyRequestContext struct {
 	baseURL          string               // 当前尝试使用的上游URL（多URL场景）
 	debugData        *model.DebugLogEntry // Debug日志数据（debug开启时填充）
 	thinkingEffort   string
+	autoPhase        string // auto mode phase: "", "upstream", "local"
+	autoNegCacheHit  bool
 }
 
 // proxyResult 代理请求结果

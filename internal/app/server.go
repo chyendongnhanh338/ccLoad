@@ -677,6 +677,9 @@ func (s *Server) getAllKeyCooldowns(ctx context.Context) (map[int64]map[int]time
 // InvalidateChannelListCache 使渠道列表缓存失效
 // 在渠道CRUD操作后调用，确保缓存一致性
 func (s *Server) InvalidateChannelListCache() {
+	if s.protocolSupportCache != nil {
+		s.protocolSupportCache.ClearAll()
+	}
 	if cache := s.getChannelCache(); cache != nil {
 		cache.InvalidateCache()
 	}
@@ -720,6 +723,10 @@ func (s *Server) invalidateChannelRelatedCache(channelID int64) {
 	// 因为渠道列表本身未变更，只是冷却状态变更
 	s.InvalidateAPIKeysCache(channelID)
 	s.invalidateCooldownCache()
+}
+
+// ClearProtocolSupportCacheForChannel drops auto-mode negative cache for one channel.
+func (s *Server) ClearProtocolSupportCacheForChannel(channelID int64) {
 	if s.protocolSupportCache != nil {
 		s.protocolSupportCache.ClearChannel(channelID)
 	}
