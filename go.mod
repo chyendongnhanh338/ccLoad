@@ -1,6 +1,6 @@
 module ccLoad
 
-go 1.25.0
+go 1.26.0
 
 require (
 	github.com/bytedance/sonic v1.15.1
@@ -10,13 +10,16 @@ require (
 
 require (
 	github.com/klauspost/compress v1.18.6
-	golang.org/x/term v0.43.0
+	github.com/looplj/axonhub/llm v0.0.0-20260713101754-aa5eee2c5314
+	golang.org/x/term v0.44.0
 )
 
 require (
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.59.1 // indirect
+	github.com/samber/lo v1.52.0 // indirect
+	github.com/tmaxmax/go-sse v0.11.0 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.6.0 // indirect
 )
 
@@ -48,9 +51,9 @@ require (
 	github.com/twitchyliquid64/golang-asm v0.15.1 // indirect
 	github.com/ugorji/go/codec v1.3.1 // indirect
 	golang.org/x/arch v0.27.0 // indirect
-	golang.org/x/crypto v0.52.0
-	golang.org/x/net v0.55.0
-	golang.org/x/text v0.37.0 // indirect
+	golang.org/x/crypto v0.53.0
+	golang.org/x/net v0.56.0
+	golang.org/x/text v0.38.0 // indirect
 	google.golang.org/protobuf v1.36.11 // indirect
 	modernc.org/libc v1.72.5 // indirect
 	modernc.org/mathutil v1.7.1 // indirect
@@ -60,5 +63,5 @@ require (
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/joho/godotenv v1.5.1
-	golang.org/x/sys v0.45.0 // indirect
+	golang.org/x/sys v0.46.0 // indirect
 )
