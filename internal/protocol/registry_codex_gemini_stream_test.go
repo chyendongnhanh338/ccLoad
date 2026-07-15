@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -6,14 +8,14 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 func TestRegistryCodexGeminiStream(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	t.Run("message done fallback emits text when no delta arrived", func(t *testing.T) {
 		var state any

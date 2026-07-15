@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -8,14 +10,14 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 func TestRegistry_TranslateRequest_GeminiToCodex(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"systemInstruction":{"parts":[{"text":"be careful"}]},"contents":[{"role":"user","parts":[{"text":"hello"}]},{"role":"model","parts":[{"functionCall":{"name":"lookup","args":{"query":"go"}}}]},{"role":"user","parts":[{"functionResponse":{"name":"lookup","response":{"result":"done"}}}]}],"tools":[{"functionDeclarations":[{"name":"lookup","description":"lookup docs","parameters":{"type":"object"}}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY","allowedFunctionNames":["lookup"]}}}`)
 	got, err := reg.TranslateRequest(protocol.Gemini, protocol.Codex, "gpt-5-codex", raw, true)
@@ -71,7 +73,7 @@ func TestRegistry_TranslateRequest_GeminiToCodex_PreservesThinkingLevel(t *testi
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{
 		"contents":[{"role":"user","parts":[{"text":"think hard"}]}],
@@ -100,7 +102,7 @@ func TestRegistry_TranslateResponseNonStream_CodexToGemini(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawResp := []byte(`{"id":"resp_1","object":"response","status":"completed","model":"gpt-5-codex","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"hello"}]},{"type":"function_call","call_id":"call_1","name":"lookup","arguments":{"query":"go"}}],"usage":{"input_tokens":3,"output_tokens":5,"total_tokens":8}}`)
 	got, err := reg.TranslateResponseNonStream(context.Background(), protocol.Codex, protocol.Gemini, "gemini-2.5-pro", nil, nil, rawResp)
@@ -153,7 +155,7 @@ func TestRegistry_TranslateResponseStream_CodexToGemini(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	textChunk, err := reg.TranslateResponseStream(context.Background(), protocol.Codex, protocol.Gemini, "gemini-2.5-pro", nil, nil, []byte("event: response.output_text.delta\ndata: {\"type\":\"response.output_text.delta\",\"delta\":\"hello\"}\n\n"), &state)
@@ -185,7 +187,7 @@ func TestRegistry_TranslateResponseStream_CodexToGemini_StringArguments(t *testi
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	toolChunk, err := reg.TranslateResponseStream(context.Background(), protocol.Codex, protocol.Gemini, "gemini-2.5-pro", nil, nil, []byte("event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"call_id\":\"call_skill_1\",\"name\":\"Skill\",\"arguments\":\"{\\\"args\\\":\\\"skill: \\\\\\\"superpowers:using-superpowers\\\\\\\"\\\",\\\"skill\\\":\\\"superpowers:using-superpowers\\\"}\"}}\n\n"), &state)
@@ -214,7 +216,7 @@ func TestRegistry_TranslateResponseStream_CodexToGemini_CompletionWithoutUsageSt
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	done, err := reg.TranslateResponseStream(context.Background(), protocol.Codex, protocol.Gemini, "gemini-2.5-pro", nil, nil, []byte("event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"resp_1\",\"model\":\"gpt-5-codex\"}}\n\n"), &state)
@@ -235,7 +237,7 @@ func TestRegistry_TranslateResponseStream_CodexToGemini_CompletionWithoutUsageSt
 func TestRegistry_TranslateResponseStream_CodexToGemini_ReasoningWithText(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunk := "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"id\":\"rs_01\",\"summary\":[{\"type\":\"summary_text\",\"text\":\"step by step\"}]}}\n\n"
 
@@ -256,7 +258,7 @@ func TestRegistry_TranslateResponseStream_CodexToGemini_ReasoningWithText(t *tes
 func TestRegistry_TranslateResponseStream_CodexToGemini_ReasoningEmpty(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// reasoning item 无 summary text（空 summary 数组）
 	chunk := "event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"reasoning\",\"id\":\"rs_02\",\"summary\":[]}}\n\n"

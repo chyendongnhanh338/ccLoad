@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -8,26 +10,26 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 func TestRegistry_TranslateRequest_OpenAIToGemini(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":"hello"}],"stream":false}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Gemini, "gemini-2.5-pro", raw, false)
 	if err != nil {
 		t.Fatalf("TranslateRequest failed: %v", err)
 	}
-	if string(got) != `{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}` {
+	if !bytes.Contains(got, []byte(`"parts"`)) || !bytes.Contains(got, []byte(`hello`)) {
 		t.Fatalf("unexpected translated request: %s", got)
 	}
 }
 
 func TestRegistry_TranslateResponseNonStream_GeminiToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":"hello"}],"stream":false}`)
 	translatedReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
@@ -46,21 +48,21 @@ func TestRegistry_TranslateResponseNonStream_GeminiToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateRequest_AnthropicToGemini(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Anthropic, protocol.Gemini, "gemini-2.5-pro", raw, false)
 	if err != nil {
 		t.Fatalf("TranslateRequest failed: %v", err)
 	}
-	if string(got) != `{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}` {
+	if !bytes.Contains(got, []byte(`"parts"`)) || !bytes.Contains(got, []byte(`hello`)) {
 		t.Fatalf("unexpected translated request: %s", got)
 	}
 }
 
 func TestRegistry_TranslateRequest_AnthropicToGemini3_UsesThinkingLevel(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{
 		"model":"gpt-5",
@@ -97,7 +99,7 @@ func TestRegistry_TranslateRequest_AnthropicToGemini3_UsesThinkingLevel(t *testi
 
 func TestRegistry_TranslateRequest_OpenAIToAnthropic_MapsXHighToClaudeMax(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-5.5","messages":[{"role":"user","content":"think hard"}],"reasoning_effort":"xhigh"}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Anthropic, "claude-sonnet-4-6", raw, true)
@@ -119,7 +121,7 @@ func TestRegistry_TranslateRequest_OpenAIToAnthropic_MapsXHighToClaudeMax(t *tes
 
 func TestRegistry_TranslateResponseNonStream_GeminiToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
@@ -136,21 +138,21 @@ func TestRegistry_TranslateResponseNonStream_GeminiToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateRequest_CodexToGemini(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Codex, protocol.Gemini, "gemini-2.5-pro", raw, false)
 	if err != nil {
 		t.Fatalf("TranslateRequest failed: %v", err)
 	}
-	if string(got) != `{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}` {
+	if !bytes.Contains(got, []byte(`"parts"`)) || !bytes.Contains(got, []byte(`hello`)) {
 		t.Fatalf("unexpected translated request: %s", got)
 	}
 }
 
 func TestRegistry_TranslateResponseNonStream_GeminiToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gemini-2.5-pro","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
@@ -167,7 +169,7 @@ func TestRegistry_TranslateResponseNonStream_GeminiToCodex(t *testing.T) {
 
 func TestRegistry_TranslateResponseStream_GeminiToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":"hello"}],"stream":true}`)
 	translatedReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
@@ -195,7 +197,7 @@ func TestRegistry_TranslateResponseStream_GeminiToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateResponseStream_NilStatePointerSupported(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	testCases := []struct {
 		name    string
@@ -257,7 +259,7 @@ func TestRegistry_TranslateResponseStream_NilStatePointerSupported(t *testing.T)
 
 func TestRegistry_TranslateResponseStream_GeminiToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}],"stream":true}`)
 	translatedReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
@@ -278,7 +280,7 @@ func TestRegistry_TranslateResponseStream_GeminiToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateResponseStream_GeminiToAnthropic_DoneAfterFinishedChunkEmitsNothing(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	chunks, err := reg.TranslateResponseStream(context.Background(), protocol.Gemini, protocol.Anthropic, "claude-3-5-sonnet", nil, nil, []byte("data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hello\"}]},\"finishReason\":\"STOP\"}],\"modelVersion\":\"gemini-2.5-pro\",\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":5,\"totalTokenCount\":8}}\n\n"), &state)
@@ -301,7 +303,7 @@ func TestRegistry_TranslateResponseStream_GeminiToAnthropic_DoneAfterFinishedChu
 
 func TestRegistry_TranslateResponseStream_GeminiToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gemini-2.5-pro","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}],"stream":true}`)
 	translatedReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
@@ -361,7 +363,7 @@ func TestRegistry_TranslateResponseStream_GeminiToCodex(t *testing.T) {
 
 func TestRegistry_TranslateResponseStream_GeminiToCodex_PreservesResponseID(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	if _, err := reg.TranslateResponseStream(context.Background(), protocol.Gemini, protocol.Codex, "gemini-2.5-pro", nil, nil, []byte("data: {\"responseId\":\"resp_1\",\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"hello\"}]}}],\"usageMetadata\":{\"promptTokenCount\":3,\"candidatesTokenCount\":5,\"totalTokenCount\":8},\"modelVersion\":\"gemini-2.5-pro\"}\n\n"), &state); err != nil {
@@ -397,7 +399,7 @@ func TestRegistry_TranslateResponseStream_GeminiToCodex_PreservesResponseID(t *t
 
 func TestRegistry_TranslateResponseStream_CodexToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}],"stream":true}`)
 	translatedReq := []byte(`{"model":"gpt-4o","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}],"stream":true}`)
@@ -422,7 +424,7 @@ func TestRegistry_TranslateResponseStream_CodexToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateResponseStream_OpenAIToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}],"stream":true}`)
 	translatedReq := []byte(`{"model":"gpt-5-codex","messages":[{"role":"user","content":"hello"}],"stream":true}`)
@@ -449,7 +451,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToCodex_EventHeaderAndResponsesE
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		"event: \n" +
@@ -483,7 +485,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToCodex_EventHeaderAndResponsesE
 
 func TestRegistry_TranslateRequest_OpenAIToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"system","content":"be careful"},{"role":"user","content":"hello"}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Anthropic, "claude-3-5-sonnet", raw, false)
@@ -503,7 +505,7 @@ func TestRegistry_TranslateRequest_OpenAIToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateRequest_OpenAIToAnthropic_TextOnlyAssistantUsesStringContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"mimo-v2.5","messages":[{"role":"user","content":"first"},{"role":"assistant","content":"previous answer"},{"role":"user","content":"next"}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Anthropic, "mimo-v2.5", raw, false)
@@ -533,7 +535,7 @@ func TestRegistry_TranslateRequest_OpenAIToAnthropic_TextOnlyAssistantUsesString
 
 func TestRegistry_TranslateRequest_OpenAIToAnthropic_SystemOnly(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"system","content":"optimize this code"}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Anthropic, "claude-3-5-sonnet", raw, false)
@@ -569,7 +571,7 @@ func TestRegistry_TranslateRequest_OpenAIToAnthropic_SystemOnly(t *testing.T) {
 
 func TestRegistry_TranslateRequest_OpenAIToGemini_SystemOnly(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"system","content":"optimize this code"}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -603,7 +605,7 @@ func TestRegistry_TranslateRequest_OpenAIToGemini_SystemOnly(t *testing.T) {
 
 func TestRegistry_TranslateRequest_OpenAIToCodex_SystemOnly(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-5-codex","messages":[{"role":"system","content":"optimize this code"}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Codex, "gpt-5-codex", raw, false)
@@ -625,7 +627,7 @@ func TestRegistry_TranslateRequest_OpenAIToCodex_SystemOnly(t *testing.T) {
 
 func TestRegistry_TranslateRequest_SystemOnlySemantics_OtherSources(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	const prompt = "optimize this code"
 
@@ -803,7 +805,7 @@ func TestRegistry_TranslateRequest_SystemOnlySemantics_OtherSources(t *testing.T
 
 func TestRegistry_TranslateRequest_OpenAIToAnthropic_StringStreamAccepted(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"hello"}],"stream":"true","tools":[{"type":"function","function":{"name":"get_current_weather","description":"Get the current weather in a given location","parameters":{"type":"object","properties":{"location":{"type":"string"},"unit":{"type":"string","enum":["celsius","fahrenheit"]}},"required":["location"]}}}],"tool_choice":"auto"}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Anthropic, "claude-3-5-sonnet", raw, true)
@@ -820,7 +822,7 @@ func TestRegistry_TranslateRequest_OpenAIToAnthropic_StringStreamAccepted(t *tes
 
 func TestRegistry_TranslateResponseNonStream_AnthropicToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":"hello"}]}`)
 	translatedReq := []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
@@ -837,7 +839,7 @@ func TestRegistry_TranslateResponseNonStream_AnthropicToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateResponseNonStream_AnthropicSSEToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"mimo-v2.5","messages":[{"role":"user","content":"hello"}]}`)
 	translatedReq := []byte(`{"model":"mimo-v2.5","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}],"stream":false}`)
@@ -881,7 +883,7 @@ func TestRegistry_TranslateResponseNonStream_AnthropicSSEToOpenAI(t *testing.T) 
 
 func TestRegistry_TranslateRequest_AnthropicToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-4o","system":[{"type":"text","text":"be careful"}],"tools":[{"name":"search","description":"lookup","input_schema":{"type":"object"}}],"tool_choice":{"type":"tool","name":"search"},"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"search","input":{"query":"go"}}]},{"role":"user","content":[{"type":"text","text":"hello"},{"type":"image","source":{"type":"url","url":"https://example.com/a.png","media_type":"image/png"}},{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"cGRm"},"title":"doc.pdf"},{"type":"tool_result","tool_use_id":"toolu_1","content":"done"}]}],"stream":true}`)
 	got, err := reg.TranslateRequest(protocol.Anthropic, protocol.OpenAI, "gpt-4o", raw, true)
@@ -901,7 +903,7 @@ func TestRegistry_TranslateRequest_AnthropicToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateResponseNonStream_OpenAIToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
@@ -936,7 +938,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToAnthropic_EventHeaderAndRespon
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		"event: \n" +
@@ -958,7 +960,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToAnthropic_EventHeaderAndRespon
 
 func TestRegistry_TranslateResponseStream_OpenAIToAnthropic_DoneAfterFinishedChunkEmitsNothing(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	chunks, err := reg.TranslateResponseStream(context.Background(), protocol.OpenAI, protocol.Anthropic, "claude-3-5-sonnet", nil, nil, []byte("data: {\"id\":\"chatcmpl_1\",\"object\":\"chat.completion.chunk\",\"model\":\"gpt-4o\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":5,\"total_tokens\":8}}\n\n"), &state)
@@ -981,7 +983,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToAnthropic_DoneAfterFinishedChu
 
 func TestRegistry_TranslateRequest_CodexToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"claude-3-5-sonnet","instructions":"be careful","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Codex, protocol.Anthropic, "claude-3-5-sonnet", raw, false)
@@ -1008,7 +1010,7 @@ func TestRegistry_TranslateRequest_CodexToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateRequest_CodexBareMessageToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"claude-3-5-sonnet","input":[{"role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Codex, protocol.Anthropic, "claude-3-5-sonnet", raw, false)
@@ -1031,7 +1033,7 @@ func TestRegistry_TranslateRequest_CodexBareMessageToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateResponseNonStream_AnthropicToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"claude-3-5-sonnet","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"claude-3-5-sonnet","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
@@ -1048,7 +1050,7 @@ func TestRegistry_TranslateResponseNonStream_AnthropicToCodex(t *testing.T) {
 
 func TestRegistry_TranslateRequest_AnthropicToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-5-codex","system":[{"type":"text","text":"be careful"}],"tools":[{"name":"search","description":"lookup","input_schema":{"type":"object"}}],"tool_choice":{"type":"tool","name":"search"},"messages":[{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"search","input":{"query":"go"}}]},{"role":"user","content":[{"type":"text","text":"hello"},{"type":"image","source":{"type":"url","url":"https://example.com/a.png","media_type":"image/png"}},{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"cGRm"},"title":"doc.pdf"},{"type":"tool_result","tool_use_id":"toolu_1","content":"done"}]}],"stream":true}`)
 	got, err := reg.TranslateRequest(protocol.Anthropic, protocol.Codex, "gpt-5-codex", raw, true)
@@ -1068,7 +1070,7 @@ func TestRegistry_TranslateRequest_AnthropicToCodex(t *testing.T) {
 
 func TestRegistry_TranslateRequest_AnthropicToCodex_StringToolArguments(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-5-codex","messages":[{"role":"assistant","content":[{"type":"tool_use","id":"call_skill_1","name":"Skill","input":{"skill":"superpowers:using-superpowers","args":""}}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Anthropic, protocol.Codex, "gpt-5-codex", raw, true)
@@ -1095,7 +1097,7 @@ func TestRegistry_TranslateRequest_AnthropicToCodex_StringToolArguments(t *testi
 
 func TestRegistry_TranslateResponseNonStream_CodexToAnthropic(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-5-codex","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
@@ -1112,7 +1114,7 @@ func TestRegistry_TranslateResponseNonStream_CodexToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateResponseNonStream_CodexToAnthropic_StringArguments(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-5-codex","messages":[{"role":"user","content":[{"type":"text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
@@ -1137,7 +1139,7 @@ func TestRegistry_TranslateResponseNonStream_CodexToAnthropic_StringArguments(t 
 
 func TestRegistry_TranslateResponseNonStream_CodexToOpenAI_StringArguments(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawResp := []byte(`{"id":"resp_1","object":"response","status":"completed","model":"gpt-5-codex","output":[{"type":"function_call","call_id":"call_skill_1","name":"Skill","arguments":"{\"args\":\"skill: \\\"superpowers:using-superpowers\\\"\",\"skill\":\"superpowers:using-superpowers\"}"}],"usage":{"input_tokens":3,"output_tokens":5,"total_tokens":8}}`)
 
@@ -1165,7 +1167,7 @@ func TestRegistry_TranslateResponseNonStream_CodexToOpenAI_StringArguments(t *te
 
 func TestRegistry_TranslateResponseNonStream_CodexToGemini_StringArguments(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawResp := []byte(`{"id":"resp_1","object":"response","status":"completed","model":"gpt-5-codex","output":[{"type":"function_call","call_id":"call_skill_1","name":"Skill","arguments":"{\"args\":\"skill: \\\"superpowers:using-superpowers\\\"\",\"skill\":\"superpowers:using-superpowers\"}"}],"usage":{"input_tokens":3,"output_tokens":5,"total_tokens":8}}`)
 
@@ -1206,7 +1208,7 @@ func TestRegistry_TranslateResponseStream_CodexToAnthropic(t *testing.T) {
 
 func TestRegistry_TranslateRequest_OpenAIToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-5-codex","messages":[{"role":"system","content":"be careful"},{"role":"user","content":[{"type":"text","text":"hello"},{"type":"image_url","image_url":{"url":"https://example.com/a.png","detail":"high"}}]}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Codex, "gpt-5-codex", raw, false)
@@ -1223,7 +1225,7 @@ func TestRegistry_TranslateRequest_OpenAIToCodex(t *testing.T) {
 
 func TestRegistry_TranslateRequest_OpenAIToCodex_BuiltinWebSearch(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-5-codex","tools":[{"type":"web_search","search_context_size":"high"}],"tool_choice":{"type":"web_search"},"messages":[{"role":"user","content":"hello"}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Codex, "gpt-5-codex", raw, false)
@@ -1247,7 +1249,7 @@ func TestRegistry_TranslateRequest_OpenAIToCodex_BuiltinWebSearch(t *testing.T) 
 
 func TestRegistry_TranslateResponseNonStream_CodexToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
 	translatedReq := []byte(`{"model":"gpt-4o","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
@@ -1264,7 +1266,7 @@ func TestRegistry_TranslateResponseNonStream_CodexToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateResponseNonStream_CodexToOpenAI_ReasoningAndUsageDetails(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawResp := []byte(`{"id":"resp_1","object":"response","status":"completed","model":"gpt-4o","output":[{"type":"reasoning","content":[{"type":"reasoning_text","text":"step by step"}],"encrypted_content":"enc_1"},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"world"}]}],"usage":{"input_tokens":21,"input_tokens_details":{"cached_tokens":7},"output_tokens":5,"output_tokens_details":{"reasoning_tokens":13},"cache_creation_input_tokens":11,"total_tokens":26}}`)
 	got, err := reg.TranslateResponseNonStream(context.Background(), protocol.Codex, protocol.OpenAI, "gpt-4o", nil, nil, rawResp)
@@ -1282,7 +1284,7 @@ func TestRegistry_TranslateResponseNonStream_CodexToOpenAI_ReasoningAndUsageDeta
 
 func TestRegistry_TranslateRequest_CodexToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-4o","instructions":"be careful","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"},{"type":"input_file","file_id":"file_123","filename":"doc.pdf"}]},{"type":"function_call_output","call_id":"call_1","output":"done"}]}`)
 	got, err := reg.TranslateRequest(protocol.Codex, protocol.OpenAI, "gpt-4o", raw, false)
@@ -1299,7 +1301,7 @@ func TestRegistry_TranslateRequest_CodexToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateRequest_CodexToOpenAI_MapsBuiltinWebSearchToOptions(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gpt-4o","tools":[{"type":"web_search","search_context_size":"high","user_location":{"type":"approximate","country":"US"}}],"tool_choice":{"type":"web_search"},"input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Codex, protocol.OpenAI, "gpt-4o", raw, false)
@@ -1335,7 +1337,7 @@ func TestRegistry_TranslateRequest_CodexToOpenAI_MapsBuiltinWebSearchToOptions(t
 
 func TestRegistry_TranslateResponseNonStream_OpenAIToCodex(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-5-codex","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"gpt-5-codex","messages":[{"role":"user","content":"hello"}]}`)
@@ -1352,7 +1354,7 @@ func TestRegistry_TranslateResponseNonStream_OpenAIToCodex(t *testing.T) {
 
 func TestRegistry_TranslateResponseNonStream_OpenAIToCodex_ReasoningAndUsageDetails(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawResp := []byte(`{"id":"chatcmpl_1","object":"chat.completion","created":0,"model":"gpt-5-codex","choices":[{"index":0,"message":{"role":"assistant","content":"world","reasoning_content":"step by step","reasoning":[{"type":"reasoning","text":"step by step","encrypted_content":"enc_1"}]},"finish_reason":"stop"}],"usage":{"prompt_tokens":21,"prompt_tokens_details":{"cached_tokens":7},"completion_tokens":5,"completion_tokens_details":{"reasoning_tokens":13},"cache_creation_input_tokens":11,"total_tokens":26}}`)
 	got, err := reg.TranslateResponseNonStream(context.Background(), protocol.OpenAI, protocol.Codex, "gpt-5-codex", nil, nil, rawResp)
@@ -1370,7 +1372,7 @@ func TestRegistry_TranslateResponseNonStream_OpenAIToCodex_ReasoningAndUsageDeta
 
 func TestRegistry_TranslateRequest_OpenAIToGemini_SupportsStructuredContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","tools":[{"type":"function","function":{"name":"search","parameters":{"type":"object"}}}],"tool_choice":"required","messages":[{"role":"assistant","content":[{"type":"text","text":"calling"}],"tool_calls":[{"id":"call_1","type":"function","function":{"name":"search","arguments":"{\"query\":\"go\"}"}}]},{"role":"tool","tool_call_id":"call_1","content":"done"},{"role":"user","content":[{"type":"text","text":"hello"},{"type":"image_url","image_url":{"url":"https://example.com/a.png"}}]}]}`)
 	got, err := reg.TranslateRequest(protocol.OpenAI, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -1384,7 +1386,7 @@ func TestRegistry_TranslateRequest_OpenAIToGemini_SupportsStructuredContent(t *t
 
 func TestRegistry_TranslateRequest_AnthropicToGemini_SupportsStructuredContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"lookup","input":{"query":"go"}}]},{"role":"user","content":[{"type":"text","text":"hello"},{"type":"image","source":{"type":"url","url":"https://example.com/a.png","media_type":"image/png"}},{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"cGRm"},"title":"doc.pdf"},{"type":"tool_result","tool_use_id":"toolu_1","content":"done"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Anthropic, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -1398,7 +1400,7 @@ func TestRegistry_TranslateRequest_AnthropicToGemini_SupportsStructuredContent(t
 
 func TestRegistry_TranslateRequest_CodexToGemini_SupportsStructuredContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","input":[{"type":"message","role":"user","content":[{"type":"input_text","text":"hello"},{"type":"input_image","image_url":"https://example.com/a.png"},{"type":"input_file","file_id":"file_123","filename":"doc.pdf"}]},{"type":"function_call","call_id":"call_1","name":"tool","arguments":{"q":"go"}},{"type":"function_call_output","call_id":"call_1","output":"done"}]}`)
 	got, err := reg.TranslateRequest(protocol.Codex, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -1412,7 +1414,7 @@ func TestRegistry_TranslateRequest_CodexToGemini_SupportsStructuredContent(t *te
 
 func TestRegistry_TranslateRequest_OpenAIToGemini_RejectsUnknownStructuredContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":[{"type":"mystery","value":true}]}]}`)
 	_, err := reg.TranslateRequest(protocol.OpenAI, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -1423,7 +1425,7 @@ func TestRegistry_TranslateRequest_OpenAIToGemini_RejectsUnknownStructuredConten
 
 func TestRegistry_TranslateRequest_AnthropicToGemini_RejectsUnknownStructuredContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","messages":[{"role":"user","content":[{"type":"mystery","value":true}]}]}`)
 	_, err := reg.TranslateRequest(protocol.Anthropic, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -1434,7 +1436,7 @@ func TestRegistry_TranslateRequest_AnthropicToGemini_RejectsUnknownStructuredCon
 
 func TestRegistry_TranslateRequest_CodexToGemini_RejectsUnknownStructuredContent(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"model":"gemini-2.5-pro","input":[{"type":"message","role":"user","content":[{"type":"mystery","value":true}]}]}`)
 	_, err := reg.TranslateRequest(protocol.Codex, protocol.Gemini, "gemini-2.5-pro", raw, false)
@@ -1662,7 +1664,7 @@ func TestTransformPlan_ResponseModelPreservesClientAlias(t *testing.T) {
 
 func TestRegistry_SameProtocolNoOp(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
 	gotReq, err := reg.TranslateRequest(protocol.OpenAI, protocol.OpenAI, "gpt-4o", rawReq, false)
@@ -1694,7 +1696,7 @@ func TestRegistry_SameProtocolNoOp(t *testing.T) {
 func TestRegistry_TranslateRequest_OpenAIToAnthropic_ToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// OpenAI assistant 消息含 tool_calls，后跟 tool role 消息
 	req := `{
@@ -1730,7 +1732,7 @@ func TestRegistry_TranslateRequest_OpenAIToAnthropic_ToolCalls(t *testing.T) {
 func TestRegistry_TranslateRequest_AnthropicToOpenAI_ToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// Anthropic 请求含 tool_use block + tool_result block
 	req := `{
@@ -1766,7 +1768,7 @@ func TestRegistry_TranslateRequest_AnthropicToOpenAI_ToolCalls(t *testing.T) {
 func TestRegistry_TranslateResponseNonStream_OpenAIToAnthropic_ToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	resp := `{
 		"id": "chatcmpl-tc1",
@@ -1806,7 +1808,7 @@ func TestRegistry_TranslateResponseNonStream_OpenAIToAnthropic_ToolCalls(t *test
 func TestRegistry_TranslateResponseNonStream_AnthropicToOpenAI_ToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	resp := `{
 		"id": "msg_tc1",

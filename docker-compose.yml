@@ -1,29 +1,42 @@
-version: '3.8'
-
 services:
   ccload:
-    image: ghcr.io/caidaoli/ccload:latest
+    build: .
+    image: ccload:axonhub-proto
     container_name: ccload
     user: root
     restart: unless-stopped
-    ports:
-      - "8080:8080"
     environment:
       - PORT=8080
       - SQLITE_PATH=/app/data/ccload.db
       - GIN_MODE=release
-      # 必填：未设置将无法启动
       - CCLOAD_PASS=${CCLOAD_PASS:-your_admin_password}
-      # 可选：启动时预置 API 访问令牌，格式 token 或 token|描述，逗号分隔
-      # - CCLOAD_API_TOKENS=token1|production,token2|development
       - TZ=Asia/Shanghai
-      # API访问令牌也可通过Web界面管理: http://localhost:8080/web/tokens.html
+    networks:
+      - default
+      - caddy-proxy
     volumes:
       - ./data:/app/data
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: caddy-proxy
+      traefik.http.routers.ccload.rule: Host(`api-load.16x.org`)
+      traefik.http.routers.ccload.entrypoints: websecure
+      traefik.http.routers.ccload.tls: "true"
+      traefik.http.routers.ccload.tls.certresolver: cloudflare
+      traefik.http.routers.ccload.middlewares: security-headers@file
+      traefik.http.services.ccload.loadbalancer.server.port: "8080"
     healthcheck:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/health"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+          cpus: "1"
 
+networks:
+  caddy-proxy:
+    external: true

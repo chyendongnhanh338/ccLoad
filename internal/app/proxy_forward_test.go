@@ -11,7 +11,7 @@ import (
 
 	"ccLoad/internal/model"
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 	"ccLoad/internal/util"
 )
 
@@ -493,7 +493,7 @@ func (rc *errAfterDataReadCloser) Close() error { return nil }
 
 func TestHandleTranslatedStreamSuccessResponse_TreatsTranslatedStopAsComplete(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	s := &Server{protocolRegistry: reg}
 	reqCtx := &requestContext{

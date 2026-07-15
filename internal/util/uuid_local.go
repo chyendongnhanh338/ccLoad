@@ -4,7 +4,7 @@
 //   - 项目仅需内部追踪/会话分桶，不要求 RFC 4122 合规校验或解析。
 //   - 不引入 google/uuid，避免增加依赖与编译产物体积。
 //   - 实现风格与原 internal/app/codex_session_cache.go、
-//     internal/protocol/builtin/request_prompt.go 中两份手写实现统一为一处，
+//     protocol prompt helpers 中两份手写实现统一为一处，
 //     消除位运算与格式化逻辑重复（DRY）。
 package util
 

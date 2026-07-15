@@ -24,7 +24,7 @@ type eventPipe struct {
 }
 
 func newEventPipe() *eventPipe {
-	return &eventPipe{ch: make(chan *httpclient.StreamEvent, 64)}
+	return &eventPipe{ch: make(chan *httpclient.StreamEvent, 256)}
 }
 
 func (p *eventPipe) Next() bool {
@@ -52,10 +52,11 @@ func (p *eventPipe) Close() error {
 
 func (p *eventPipe) Push(ev *httpclient.StreamEvent) error {
 	p.mu.Lock()
-	defer p.mu.Unlock()
 	if p.closed {
+		p.mu.Unlock()
 		return fmt.Errorf("event pipe closed")
 	}
+	p.mu.Unlock()
 	p.ch <- ev
 	return nil
 }
@@ -69,6 +70,7 @@ type streamSession struct {
 	cancel   context.CancelFunc
 	once     sync.Once
 	finished bool
+	done     chan struct{}
 }
 
 func startStreamSession(ctx context.Context, from, to protocol.Protocol) (*streamSession, error) {
@@ -87,9 +89,10 @@ func startStreamSession(ctx context.Context, from, to protocol.Protocol) (*strea
 		from:   from,
 		to:     to,
 		pipe:   pipe,
-		outCh:  make(chan []byte, 128),
+		outCh:  make(chan []byte, 256),
 		errCh:  make(chan error, 1),
 		cancel: cancel,
+		done:   make(chan struct{}),
 	}
 
 	go sess.run(runCtx, outbound, inbound)
@@ -98,6 +101,7 @@ func startStreamSession(ctx context.Context, from, to protocol.Protocol) (*strea
 
 func (s *streamSession) run(ctx context.Context, outbound transformer.Outbound, inbound transformer.Inbound) {
 	defer close(s.outCh)
+	defer close(s.done)
 
 	dummyReq := &httpclient.Request{
 		Method:      http.MethodPost,
@@ -107,14 +111,20 @@ func (s *streamSession) run(ctx context.Context, outbound transformer.Outbound, 
 
 	llmStream, err := outbound.TransformStream(ctx, dummyReq, s.pipe)
 	if err != nil {
-		s.errCh <- fmt.Errorf("outbound stream %s: %w", s.from, err)
+		select {
+		case s.errCh <- fmt.Errorf("outbound stream %s: %w", s.from, err):
+		default:
+		}
 		return
 	}
 	defer llmStream.Close()
 
 	clientStream, err := inbound.TransformStream(ctx, llmStream)
 	if err != nil {
-		s.errCh <- fmt.Errorf("inbound stream %s: %w", s.to, err)
+		select {
+		case s.errCh <- fmt.Errorf("inbound stream %s: %w", s.to, err):
+		default:
+		}
 		return
 	}
 	defer clientStream.Close()
@@ -124,16 +134,12 @@ func (s *streamSession) run(ctx context.Context, outbound transformer.Outbound, 
 		if ev == nil {
 			continue
 		}
-		// OpenAI DONE is data:[DONE] without event type
+		var frame []byte
 		if string(ev.Data) == "[DONE]" {
-			select {
-			case s.outCh <- formatDONE():
-			case <-ctx.Done():
-				return
-			}
-			continue
+			frame = formatDONE()
+		} else {
+			frame = formatStreamEventSSE(ev.Type, ev.Data)
 		}
-		frame := formatStreamEventSSE(ev.Type, ev.Data)
 		select {
 		case s.outCh <- frame:
 		case <-ctx.Done():
@@ -141,29 +147,71 @@ func (s *streamSession) run(ctx context.Context, outbound transformer.Outbound, 
 		}
 	}
 	if err := clientStream.Err(); err != nil {
-		s.errCh <- err
+		select {
+		case s.errCh <- err:
+		default:
+		}
+	}
+}
+
+func (s *streamSession) drainAvailable() [][]byte {
+	var chunks [][]byte
+	for {
+		select {
+		case frame, ok := <-s.outCh:
+			if !ok {
+				return chunks
+			}
+			if len(frame) > 0 {
+				chunks = append(chunks, frame)
+			}
+		default:
+			return chunks
+		}
 	}
 }
 
 func (s *streamSession) pushAndDrain(ev *httpclient.StreamEvent, terminal bool) ([][]byte, error) {
-	if s.finished {
+	if s.finished && !terminal {
 		return nil, nil
 	}
-	if err := s.pipe.Push(ev); err != nil {
-		return nil, err
+	if !s.finished {
+		if err := s.pipe.Push(ev); err != nil {
+			return nil, err
+		}
 	}
-	if terminal {
+	if terminal && !s.finished {
 		_ = s.pipe.Close()
 		s.finished = true
 	}
 
-	// Allow transformer goroutine to produce client frames.
-	deadline := time.Now().Add(50 * time.Millisecond)
-	if terminal {
-		deadline = time.Now().Add(2 * time.Second)
+	time.Sleep(2 * time.Millisecond)
+	chunks := s.drainAvailable()
+
+	if !terminal {
+		deadline := time.Now().Add(30 * time.Millisecond)
+		for time.Now().Before(deadline) {
+			select {
+			case err := <-s.errCh:
+				if err != nil {
+					return chunks, err
+				}
+			case frame, ok := <-s.outCh:
+				if !ok {
+					return chunks, nil
+				}
+				if len(frame) > 0 {
+					chunks = append(chunks, frame)
+				}
+				chunks = append(chunks, s.drainAvailable()...)
+			default:
+				time.Sleep(1 * time.Millisecond)
+			}
+		}
+		return chunks, nil
 	}
 
-	var chunks [][]byte
+	deadline := time.Now().Add(3 * time.Second)
 	for {
 		select {
 		case err := <-s.errCh:
@@ -177,31 +225,12 @@ func (s *streamSession) pushAndDrain(ev *httpclient.StreamEvent, terminal bool) 
 			if len(frame) > 0 {
 				chunks = append(chunks, frame)
 			}
-			// keep draining while more are immediately available
-			for {
-				select {
-				case frame, ok := <-s.outCh:
-					if !ok {
-						return chunks, nil
-					}
-					if len(frame) > 0 {
-						chunks = append(chunks, frame)
-					}
-				default:
-					goto waitMore
-				}
-			}
+		case <-s.done:
+			chunks = append(chunks, s.drainAvailable()...)
+			return chunks, nil
 		case <-time.After(time.Until(deadline)):
+			chunks = append(chunks, s.drainAvailable()...)
 			return chunks, nil
-		}
-	waitMore:
-		if time.Now().After(deadline) {
-			return chunks, nil
-		}
-		// brief yield for more output after partial drain
-		deadline = time.Now().Add(10 * time.Millisecond)
-		if terminal {
-			deadline = time.Now().Add(200 * time.Millisecond)
 		}
 	}
 }
@@ -223,17 +252,28 @@ func isTerminalUpstreamEvent(from protocol.Protocol, ev *httpclient.StreamEvent)
 	if data == "[DONE]" {
 		return true
 	}
+	typ := ev.Type
+	if typ == "" && strings.HasPrefix(data, "{") {
+		if i := strings.Index(data, `"type"`); i >= 0 {
+			rest := data[i+6:]
+			if j := strings.Index(rest, `"`); j >= 0 {
+				rest = rest[j+1:]
+				if k := strings.Index(rest, `"`); k >= 0 {
+					typ = rest[:k]
+				}
+			}
+		}
+	}
 	switch from {
 	case protocol.Anthropic:
-		return ev.Type == "message_stop" || strings.Contains(data, `"type":"message_stop"`)
+		return typ == "message_stop"
 	case protocol.OpenAI:
 		return data == "[DONE]"
 	case protocol.Codex:
-		return strings.Contains(data, `"type":"response.completed"`) ||
-			strings.Contains(data, `"type":"response.failed"`) ||
-			ev.Type == "response.completed"
+		return typ == "response.completed" || typ == "response.failed" ||
+			strings.Contains(data, `"type":"response.completed"`) ||
+			strings.Contains(data, `"type":"response.failed"`)
 	case protocol.Gemini:
-		// Gemini often ends without a dedicated sentinel; no hard terminal
 		return false
 	default:
 		return false
@@ -242,7 +282,7 @@ func isTerminalUpstreamEvent(from protocol.Protocol, ev *httpclient.StreamEvent)
 
 func translateResponseStream(
 	ctx context.Context,
-	from, to protocol.Protocol, // from=upstream, to=client
+	from, to protocol.Protocol,
 	modelName string,
 	originalRequestRawJSON, requestRawJSON, rawJSON []byte,
 	param *any,
@@ -278,6 +318,28 @@ func translateResponseStream(
 	if err != nil {
 		return nil, err
 	}
+	if ev.Type == "" && from == protocol.Anthropic {
+		data := string(ev.Data)
+		switch {
+		case strings.Contains(data, `"type":"message_start"`):
+			ev.Type = "message_start"
+		case strings.Contains(data, `"type":"content_block_start"`):
+			ev.Type = "content_block_start"
+		case strings.Contains(data, `"type":"content_block_delta"`):
+			ev.Type = "content_block_delta"
+		case strings.Contains(data, `"type":"content_block_stop"`):
+			ev.Type = "content_block_stop"
+		case strings.Contains(data, `"type":"message_delta"`):
+			ev.Type = "message_delta"
+		case strings.Contains(data, `"type":"message_stop"`):
+			ev.Type = "message_stop"
+		case strings.Contains(data, `"type":"ping"`):
+			ev.Type = "ping"
+		case strings.Contains(data, `"type":"error"`):
+			ev.Type = "error"
+		}
+	}
+
 	terminal := isTerminalUpstreamEvent(from, ev)
 	chunks, err := sess.pushAndDrain(ev, terminal)
 	if err != nil {

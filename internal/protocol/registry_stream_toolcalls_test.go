@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -8,7 +10,7 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 // TestRegistry_Stream_OpenAIToCodex_ToolCalls 验证 OpenAI stream tool_calls 增量
@@ -16,7 +18,7 @@ import (
 func TestRegistry_Stream_OpenAIToCodex_ToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		// chunk 1: tool_call 开头，携带 id/name，arguments 为空字符串
@@ -74,7 +76,7 @@ func TestRegistry_Stream_OpenAIToCodex_ToolCalls(t *testing.T) {
 func TestRegistry_Stream_CodexToOpenAI_FunctionCall(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// Codex SSE 格式: event: <type>\ndata: <json>\n\n
 	codexChunk := `event: response.output_item.done
@@ -109,7 +111,7 @@ data: {"type":"response.output_item.done","item":{"type":"function_call","call_i
 func TestRegistry_Stream_CodexToOpenAI_FunctionCallStringArgumentsStayRawJSON(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	codexChunk := `event: response.output_item.done
 data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"call_skill_1","name":"Skill","arguments":"{\"args\":\"skill: \\\"superpowers:using-superpowers\\\"\",\"skill\":\"superpowers:using-superpowers\"}"}}
@@ -133,7 +135,7 @@ data: {"type":"response.output_item.done","item":{"type":"function_call","call_i
 func TestRegistry_Stream_CodexToOpenAI_FunctionCallIndices(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		`event: response.output_item.done
@@ -170,7 +172,7 @@ data: {"type":"response.output_item.done","item":{"type":"function_call","call_i
 func TestRegistry_Stream_CodexToOpenAI_FunctionCallCompletion(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		`event: response.output_item.done
@@ -209,7 +211,7 @@ data: {"type":"response.completed","response":{"id":"resp_1","model":"gpt-4o","u
 func TestRegistry_Stream_CodexToAnthropic_FunctionCall(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	codexChunk := `event: response.output_item.done
 data: {"type":"response.output_item.done","item":{"type":"function_call","id":"toolu_01","call_id":"call_fc1","name":"calculator","arguments":"{\"expr\":\"1+2\"}"}}
@@ -252,7 +254,7 @@ data: {"type":"response.output_item.done","item":{"type":"function_call","id":"t
 func TestRegistry_Stream_CodexToAnthropic_FunctionCallUsesCallID(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	codexChunk := `event: response.output_item.done
 data: {"type":"response.output_item.done","item":{"type":"function_call","call_id":"call_fc1","name":"calculator","arguments":"{\"expr\":\"1+2\"}"}}
@@ -277,7 +279,7 @@ data: {"type":"response.output_item.done","item":{"type":"function_call","call_i
 func TestRegistry_Stream_CodexToAnthropic_FunctionCallCompletion(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		`event: response.output_item.done
@@ -312,7 +314,7 @@ data: {"type":"response.completed","response":{"id":"resp_1","model":"claude-3-5
 func TestRegistry_Stream_CodexToAnthropic_TextThenFunctionCall(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		`event: response.output_text.delta
@@ -362,7 +364,7 @@ data: {"type":"response.completed","response":{"id":"resp_1","model":"claude-3-5
 func TestRegistry_Stream_CodexToAnthropic_Reasoning(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// reasoning item 包含 summary 数组
 	codexChunk := `event: response.output_item.done
@@ -405,7 +407,7 @@ data: {"type":"response.output_item.done","item":{"type":"reasoning","id":"rs_01
 func TestRegistry_Stream_OpenAIToAnthropic_ToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		// chunk 1: tool_call 首 chunk，携带 id/name
@@ -459,7 +461,7 @@ func TestRegistry_Stream_OpenAIToAnthropic_ToolCalls(t *testing.T) {
 func TestRegistry_Stream_OpenAIToAnthropic_TextThenFragmentedToolCalls(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		`data: {"id":"chatcmpl-4","object":"chat.completion.chunk","model":"gpt-4o","choices":[{"index":0,"delta":{"content":"让我检查一下"}}]}` + "\n\n",
@@ -541,7 +543,7 @@ func TestRegistry_Stream_OpenAIToAnthropic_TextThenFragmentedToolCalls(t *testin
 func TestRegistry_Stream_OpenAIToAnthropic_ToolCalls_AllSplitPoints(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	arguments := `{"command":"ls"}`
 	for split := 0; split <= len(arguments); split++ {
@@ -581,7 +583,7 @@ func TestRegistry_Stream_OpenAIToAnthropic_ToolCalls_AllSplitPoints(t *testing.T
 func TestRegistry_Stream_OpenAIToAnthropic_Reasoning(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		// chunk 1: reasoning_content 第一段

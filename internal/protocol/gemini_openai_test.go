@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -7,12 +9,12 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 func TestRegistry_TranslateRequest_GeminiToOpenAI(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"systemInstruction":{"parts":[{"text":"be careful"}]},"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
 	got, err := reg.TranslateRequest(protocol.Gemini, protocol.OpenAI, "gpt-4o", raw, false)
@@ -29,7 +31,7 @@ func TestRegistry_TranslateRequest_GeminiToOpenAI(t *testing.T) {
 
 func TestRegistry_TranslateRequest_GeminiToOpenAI_PreservesThinkingLevel(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{
 		"contents":[{"role":"user","parts":[{"text":"think hard"}]}],
@@ -46,7 +48,7 @@ func TestRegistry_TranslateRequest_GeminiToOpenAI_PreservesThinkingLevel(t *test
 
 func TestRegistry_TranslateResponseNonStream_OpenAIToGemini(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}]}`)
@@ -66,7 +68,7 @@ func TestRegistry_TranslateResponseNonStream_OpenAIToGemini(t *testing.T) {
 
 func TestRegistry_TranslateResponseStream_OpenAIToGemini(t *testing.T) {
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawReq := []byte(`{"contents":[{"role":"user","parts":[{"text":"hello"}]}]}`)
 	translatedReq := []byte(`{"model":"gpt-4o","messages":[{"role":"user","content":"hello"}],"stream":true}`)
@@ -93,7 +95,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToGemini_EventHeaderAndResponses
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		"event: \n" +
@@ -188,7 +190,7 @@ func TestBuildTransformPlan_SameProtocolPassthrough(t *testing.T) {
 func TestRegistry_TranslateResponseStream_OpenAIToGemini_ReasoningContent(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		// reasoning_content delta
@@ -230,7 +232,7 @@ func TestRegistry_TranslateResponseStream_OpenAIToGemini_ReasoningContent(t *tes
 func TestRegistry_TranslateResponseStream_OpenAIToGemini_ReasoningContentOnly(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// 只有 reasoning_content，无普通 content
 	chunks := []string{

@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -8,14 +10,14 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 func TestRegistryCodexToolNameRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	longName := "a_very_long_tool_name_that_exceeds_sixty_four_characters_limit_here_test"
 

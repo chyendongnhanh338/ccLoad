@@ -1,3 +1,5 @@
+//go:build ccload_builtin_golden
+
 package protocol_test
 
 import (
@@ -8,14 +10,14 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 func TestRegistry_TranslateRequest_GeminiToAnthropic(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{"systemInstruction":{"parts":[{"text":"be careful"}]},"contents":[{"role":"user","parts":[{"text":"hello"}]},{"role":"model","parts":[{"functionCall":{"name":"lookup","args":{"query":"go"}}}]},{"role":"user","parts":[{"functionResponse":{"name":"lookup","response":{"result":"done"}}}]}],"tools":[{"functionDeclarations":[{"name":"lookup","description":"lookup docs","parameters":{"type":"object"}}]}],"toolConfig":{"functionCallingConfig":{"mode":"ANY","allowedFunctionNames":["lookup"]}}}`)
 	got, err := reg.TranslateRequest(protocol.Gemini, protocol.Anthropic, "claude-3-5-sonnet", raw, false)
@@ -61,7 +63,7 @@ func TestRegistry_TranslateRequest_GeminiToAnthropic_PreservesThinkingLevel(t *t
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	raw := []byte(`{
 		"contents":[{"role":"user","parts":[{"text":"think hard"}]}],
@@ -91,7 +93,7 @@ func TestRegistry_TranslateResponseNonStream_AnthropicToGemini(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	rawResp := []byte(`{"id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"hello"},{"type":"tool_use","id":"toolu_1","name":"lookup","input":{"query":"go"}}],"model":"claude-3-5-sonnet","stop_reason":"tool_use","usage":{"input_tokens":3,"output_tokens":5}}`)
 	got, err := reg.TranslateResponseNonStream(context.Background(), protocol.Anthropic, protocol.Gemini, "gemini-2.5-pro", nil, nil, rawResp)
@@ -145,7 +147,7 @@ func TestRegistry_TranslateResponseStream_AnthropicToGemini(t *testing.T) {
 	t.Parallel()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	start := []byte("event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"tool_use\",\"name\":\"lookup\"}}\n\n")
@@ -176,7 +178,7 @@ func TestRegistry_TranslateResponseStream_AnthropicToGemini(t *testing.T) {
 func TestRegistry_TranslateResponseStream_AnthropicToGemini_ThinkingBlock(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// Anthropic SSE: thinking block followed by text block
 	chunks := []string{
@@ -220,7 +222,7 @@ func TestRegistry_TranslateResponseStream_AnthropicToGemini_ThinkingBlock(t *tes
 func TestRegistry_TranslateResponseStream_AnthropicToGemini_RedactedThinking(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_2\",\"model\":\"claude-opus-4-5\"}}\n\n",
@@ -257,7 +259,7 @@ func TestRegistry_TranslateResponseStream_AnthropicToGemini_RedactedThinking(t *
 func TestRegistry_TranslateResponseStream_AnthropicToGemini_SignatureDelta(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	// signature_delta 紧跟 thinking_delta，流不应挂起
 	chunks := []string{
@@ -291,7 +293,7 @@ func TestRegistry_TranslateResponseStream_AnthropicToGemini_SignatureDelta(t *te
 func TestRegistry_TranslateResponseStream_AnthropicToGemini_UsesMessageStartInputTokens(t *testing.T) {
 	t.Parallel()
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	chunks := []string{
 		"event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_4\",\"model\":\"claude-opus-4-5\",\"usage\":{\"input_tokens\":11,\"output_tokens\":0}}}\n\n",

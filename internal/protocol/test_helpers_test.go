@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"ccLoad/internal/protocol"
-	"ccLoad/internal/protocol/builtin"
+	"ccLoad/internal/protocol/axonhub"
 )
 
 type sseEvent struct {
@@ -71,7 +71,7 @@ func assertAnthropicStreamTextTranslation(t *testing.T, source protocol.Protocol
 	t.Helper()
 
 	reg := protocol.NewRegistry()
-	builtin.Register(reg)
+	axonhub.Register(reg)
 
 	var state any
 	chunks, err := reg.TranslateResponseStream(context.Background(), source, protocol.Anthropic, model, rawReq, translatedReq, []byte(textChunk), &state)
