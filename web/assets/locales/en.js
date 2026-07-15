@@ -318,6 +318,7 @@ window.I18N_LOCALES['en'] = {
   'channels.protocolTransformGemini': 'Gemini',
   'channels.protocolTransformNative': 'Native',
   'channels.protocolTransformModeLocal': 'ccLoad(experimental)',
+  'channels.protocolTransformModeAuto': 'Auto (upstream then local)',
   'channels.protocolTransformModeUpstream': 'Upstream',
   'channels.modal.apiUrl': 'API URL',
   'channels.modal.apiKey': 'API Key',

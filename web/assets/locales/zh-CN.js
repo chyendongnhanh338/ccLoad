@@ -318,6 +318,7 @@ window.I18N_LOCALES['zh-CN'] = {
   'channels.protocolTransformGemini': 'Gemini',
   'channels.protocolTransformNative': '原生',
   'channels.protocolTransformModeLocal': 'ccLoad(实验性)',
+  'channels.protocolTransformModeAuto': '自动（先上游后本地）',
   'channels.protocolTransformModeUpstream': '上游',
   'channels.modal.apiUrl': 'API URL',
   'channels.modal.apiKey': 'API Key',

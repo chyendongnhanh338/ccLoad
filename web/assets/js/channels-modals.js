@@ -24,7 +24,8 @@ function protocolTransformLabel(protocol) {
 function protocolTransformModeLabel(mode) {
   const labels = {
     local: 'channels.protocolTransformModeLocal',
-    upstream: 'channels.protocolTransformModeUpstream'
+    upstream: 'channels.protocolTransformModeUpstream',
+    auto: 'channels.protocolTransformModeAuto'
   };
   const key = labels[mode] || mode;
   return window.t ? window.t(key) : key;
@@ -115,14 +116,14 @@ function renderProtocolTransformModeOptions(selectedValue = 'upstream') {
 function syncProtocolTransformModeForURLs() {
   const exactURL = hasExactURLInEditor();
   const localInput = document.querySelector('input[name="protocolTransformMode"][value="local"]');
-  const upstreamInput = document.querySelector('input[name="protocolTransformMode"][value="upstream"]');
-
-  if (upstreamInput) {
-    upstreamInput.disabled = exactURL;
-  }
-  if (exactURL && upstreamInput && upstreamInput.checked) {
-    upstreamInput.checked = false;
-  }
+  document.querySelectorAll('input[name="protocolTransformMode"]').forEach((input) => {
+    if (input.value === 'upstream' || input.value === 'auto') {
+      input.disabled = exactURL;
+      if (exactURL && input.checked) {
+        input.checked = false;
+      }
+    }
+  });
   if (exactURL && localInput) {
     localInput.checked = true;
   }

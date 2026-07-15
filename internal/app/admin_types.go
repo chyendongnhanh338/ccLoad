@@ -222,10 +222,12 @@ func (cr *ChannelRequest) Validate() error {
 	rawProtocolTransformMode := cr.ProtocolTransformMode
 	cr.ProtocolTransformMode = model.NormalizeProtocolTransformMode(cr.ProtocolTransformMode)
 	if cr.ProtocolTransformMode == "" {
-		return fmt.Errorf("invalid protocol_transform_mode: %q (allowed: local, upstream)", rawProtocolTransformMode)
+		return fmt.Errorf("invalid protocol_transform_mode: %q (allowed: local, upstream, auto)", rawProtocolTransformMode)
 	}
-	if model.HasExactUpstreamURLMarker(cr.URL) && cr.ProtocolTransformMode == model.ProtocolTransformModeUpstream {
-		return fmt.Errorf("protocol_transform_mode upstream is not allowed when url uses exact upstream marker #")
+	if model.HasExactUpstreamURLMarker(cr.URL) &&
+		(cr.ProtocolTransformMode == model.ProtocolTransformModeUpstream ||
+			cr.ProtocolTransformMode == model.ProtocolTransformModeAuto) {
+		return fmt.Errorf("protocol_transform_mode %s is not allowed when url uses exact upstream marker #", cr.ProtocolTransformMode)
 	}
 	if err := validateProtocolTransforms(cr.ChannelType, cr.ProtocolTransformMode, cr.ProtocolTransforms); err != nil {
 		return err

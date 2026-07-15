@@ -208,3 +208,46 @@ func TestChannelRequestValidate_RejectsInvalidProtocolTransformMode(t *testing.T
 		t.Fatalf("expected invalid mode error, got %v", err)
 	}
 }
+
+
+func TestChannelRequestValidate_AcceptsAutoProtocolTransformMode(t *testing.T) {
+	t.Parallel()
+
+	req := ChannelRequest{
+		Name:                  "test",
+		APIKey:                "sk-test",
+		URL:                   "https://example.com",
+		ChannelType:           "openai",
+		ProtocolTransformMode: "auto",
+		ProtocolTransforms:    []string{"codex"},
+		Models: []model.ModelEntry{
+			{Model: "test-model"},
+		},
+	}
+	if err := req.Validate(); err != nil {
+		t.Fatalf("auto should be valid: %v", err)
+	}
+	if req.ProtocolTransformMode != model.ProtocolTransformModeAuto {
+		t.Fatalf("mode=%q", req.ProtocolTransformMode)
+	}
+}
+
+func TestChannelRequestValidate_RejectsAutoWithExactURLMarker(t *testing.T) {
+	t.Parallel()
+
+	req := ChannelRequest{
+		Name:                  "test",
+		APIKey:                "sk-test",
+		URL:                   "https://example.com/v1/chat/completions#",
+		ChannelType:           "openai",
+		ProtocolTransformMode: "auto",
+		ProtocolTransforms:    []string{"codex"},
+		Models: []model.ModelEntry{
+			{Model: "test-model"},
+		},
+	}
+	err := req.Validate()
+	if err == nil || !strings.Contains(err.Error(), "exact upstream marker") {
+		t.Fatalf("want exact-url rejection, got %v", err)
+	}
+}
