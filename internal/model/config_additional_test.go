@@ -181,3 +181,55 @@ func TestGetURLs_WhitespaceOnlyReturnsEmpty(t *testing.T) {
 		t.Fatalf("expected empty urls for whitespace-only input, got %v", urls)
 	}
 }
+
+func TestNormalizeProtocolTransformMode_Auto(t *testing.T) {
+	t.Parallel()
+	if got := NormalizeProtocolTransformMode("auto"); got != ProtocolTransformModeAuto {
+		t.Fatalf("got %q want %q", got, ProtocolTransformModeAuto)
+	}
+	if got := NormalizeProtocolTransformMode("AUTO"); got != ProtocolTransformModeAuto {
+		t.Fatalf("got %q want %q", got, ProtocolTransformModeAuto)
+	}
+	if got := NormalizeProtocolTransformMode("remote"); got != "" {
+		t.Fatalf("invalid mode should return empty, got %q", got)
+	}
+}
+
+func TestConfig_ResolveUpstreamProtocol_AutoPrefersClientWhenExposed(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{
+		ChannelType:           "openai",
+		ProtocolTransformMode: ProtocolTransformModeAuto,
+		ProtocolTransforms:    []string{"anthropic", "codex"},
+	}
+	if got := cfg.ResolveUpstreamProtocol("anthropic"); got != "anthropic" {
+		t.Fatalf("auto first resolve want anthropic, got %q", got)
+	}
+	if got := cfg.ResolveUpstreamProtocol("openai"); got != "openai" {
+		t.Fatalf("native want openai, got %q", got)
+	}
+	if got := cfg.ResolveUpstreamProtocol("gemini"); got != "openai" {
+		t.Fatalf("unexposed protocol should fall back to native openai, got %q", got)
+	}
+}
+
+func TestConfig_GetProtocolTransforms_AutoKeepsAdvertisedPairs(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{
+		ChannelType:           "openai",
+		ProtocolTransformMode: ProtocolTransformModeAuto,
+		ProtocolTransforms:    []string{"anthropic", "codex", "gemini"},
+	}
+	got := cfg.GetProtocolTransforms()
+	if len(got) != 3 {
+		t.Fatalf("auto transforms=%v want 3 entries", got)
+	}
+}
+
+func TestConfig_GetProtocolTransformMode_Auto(t *testing.T) {
+	t.Parallel()
+	cfg := &Config{ProtocolTransformMode: ProtocolTransformModeAuto}
+	if got := cfg.GetProtocolTransformMode(); got != ProtocolTransformModeAuto {
+		t.Fatalf("got %q", got)
+	}
+}

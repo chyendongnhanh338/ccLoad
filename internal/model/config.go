@@ -16,6 +16,8 @@ const (
 	ProtocolTransformModeLocal = "local"
 	// ProtocolTransformModeUpstream forwards extra exposed protocols to upstream natively.
 	ProtocolTransformModeUpstream = "upstream"
+	// ProtocolTransformModeAuto tries client protocol upstream first, then falls back to local translation.
+	ProtocolTransformModeAuto = "auto"
 	// ExactUpstreamURLMarker marks a configured channel URL as the exact upstream request URL.
 	ExactUpstreamURLMarker = "#"
 )
@@ -37,6 +39,8 @@ func NormalizeProtocolTransformMode(value string) string {
 		return ProtocolTransformModeUpstream
 	case ProtocolTransformModeLocal:
 		return ProtocolTransformModeLocal
+	case ProtocolTransformModeAuto:
+		return ProtocolTransformModeAuto
 	default:
 		return ""
 	}
@@ -234,12 +238,14 @@ func (c *Config) GetProtocolTransformMode() string {
 }
 
 // ResolveUpstreamProtocol returns the runtime upstream protocol for the current client protocol under this channel config.
+// For auto mode, the first-pass intent is the client protocol when the channel exposes it (fallback is handled by the proxy).
 func (c *Config) ResolveUpstreamProtocol(clientProtocol string) string {
 	clientProtocol = strings.TrimSpace(strings.ToLower(clientProtocol))
 	if clientProtocol == "" {
 		return c.GetChannelType()
 	}
-	if c.GetProtocolTransformMode() == ProtocolTransformModeUpstream && c.SupportsProtocol(clientProtocol) {
+	mode := c.GetProtocolTransformMode()
+	if (mode == ProtocolTransformModeUpstream || mode == ProtocolTransformModeAuto) && c.SupportsProtocol(clientProtocol) {
 		return clientProtocol
 	}
 	return c.GetChannelType()
